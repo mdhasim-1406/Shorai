@@ -4,7 +4,7 @@ Defines schemas for GitHub username requests and portfolio generation responses.
 """
 
 from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 
 
 class GitHubUsernameRequest(BaseModel):
@@ -16,7 +16,8 @@ class GitHubUsernameRequest(BaseModel):
         description="GitHub username to generate portfolio for"
     )
     
-    @validator('username')
+    @field_validator('username')
+    @classmethod
     def validate_username(cls, v):
         """Validate GitHub username format."""
         if not v.replace('-', '').replace('_', '').isalnum():
@@ -91,3 +92,91 @@ class HealthCheckResponse(BaseModel):
     status: str = Field(..., description="Service status")
     timestamp: str = Field(..., description="Check timestamp")
     services: Dict[str, Any] = Field(..., description="External service availability")
+
+
+class CodeGenerationRequest(BaseModel):
+    """Request model for code generation endpoint."""
+    portfolio_data: PortfolioData = Field(..., description="Portfolio data to generate component from")
+
+
+class CodeGenerationResponse(BaseModel):
+    """Response model for code generation endpoint."""
+    component_code: str = Field(..., description="Generated React component code")
+    metadata: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Metadata about the code generation process"
+    )
+
+
+# New models for LinkedIn ingestion and portfolio generation
+
+class LinkedInUploadRequest(BaseModel):
+    """Request model for LinkedIn PDF upload."""
+    filename: str = Field(..., description="Name of the uploaded file")
+
+
+class LinkedInUploadResponse(BaseModel):
+    """Response model for LinkedIn PDF upload."""
+    success: bool = Field(..., description="Whether upload was successful")
+    file_id: str = Field(..., description="Unique identifier for the uploaded file")
+    parsed_data: Dict[str, Any] = Field(..., description="Extracted data from LinkedIn PDF")
+    message: str = Field(..., description="Status message")
+
+
+class PortfolioGenerationRequest(BaseModel):
+    """Request model for portfolio generation."""
+    github_username: Optional[str] = Field(None, description="GitHub username to include")
+    linkedin_file_id: Optional[str] = Field(None, description="LinkedIn file ID from previous upload")
+    style: str = Field("professional", description="Portfolio style: professional, creative, minimal, modern")
+    template_preferences: Optional[Dict[str, Any]] = Field(None, description="Additional customization preferences")
+
+
+class PortfolioGenerationResponse(BaseModel):
+    """Response model for portfolio generation."""
+    success: bool = Field(..., description="Whether generation was successful")
+    portfolio_component: str = Field(..., description="Generated React portfolio component")
+    data_sources: Dict[str, Any] = Field(..., description="Sources of data used in generation")
+    generation_method: str = Field(..., description="Method used: 'ai' or 'fallback'")
+    style: str = Field(..., description="Applied portfolio style")
+    metadata: Dict[str, Any] = Field(default_factory=dict, description="Additional metadata")
+
+
+# Job-based asynchronous API models
+
+class JobStartRequest(BaseModel):
+    """Request model for starting portfolio generation job."""
+    github_username: Optional[str] = None
+    github_data: Optional[Dict[str, Any]] = None
+    linkedin_data: Optional[Dict[str, Any]] = None
+    style: str = "professional"
+    template_preferences: Optional[Dict[str, Any]] = None
+
+
+class JobStartResponse(BaseModel):
+    """Response model for job creation."""
+    job_id: str
+    status: str
+    message: str
+    estimated_duration: int  # seconds
+
+
+class JobStatusResponse(BaseModel):
+    """Response model for job status."""
+    job_id: str
+    status: str
+    progress: Optional[Dict[str, Any]] = None
+    created_at: str
+    started_at: Optional[str] = None
+    completed_at: Optional[str] = None
+    error: Optional[str] = None
+    estimated_time_remaining: Optional[int] = None
+
+
+class JobResultResponse(BaseModel):
+    """Response model for job results."""
+    job_id: str
+    status: str
+    result: Optional[Dict[str, Any]]  # This contains the actual portfolio data
+    completed_at: str
+    duration: Optional[float]
+    metadata: Dict[str, Any]

@@ -20,6 +20,11 @@ class TestGenerateEndpoints:
         username = "octocat"
         
         with respx.mock() as respx_mock:
+            # MANDATORY: Mock the rate limit check
+            respx_mock.get("https://api.github.com/rate_limit").mock(
+                return_value=httpx.Response(200, json={"resources": {"core": {"remaining": 5000}}})
+            )
+            
             # Mock GitHub GraphQL API
             respx_mock.post("https://api.github.com/graphql").mock(
                 return_value=httpx.Response(200, json={
@@ -30,6 +35,16 @@ class TestGenerateEndpoints:
                         }
                     }
                 })
+            )
+            
+            # MANDATORY: Mock the REST fallback for user data
+            respx_mock.get(f"https://api.github.com/users/{username}").mock(
+                return_value=httpx.Response(200, json=github_profile_data)
+            )
+            
+            # MANDATORY: Mock the REST fallback for repository data
+            respx_mock.get(f"https://api.github.com/users/{username}/repos").mock(
+                return_value=httpx.Response(200, json=github_repositories_data)
             )
             
             # Mock Groq AI API
@@ -79,6 +94,11 @@ class TestGenerateEndpoints:
         username = "octocat"
         
         with respx.mock() as respx_mock:
+            # MANDATORY: Mock the rate limit check
+            respx_mock.get("https://api.github.com/rate_limit").mock(
+                return_value=httpx.Response(200, json={"resources": {"core": {"remaining": 5000}}})
+            )
+            
             # Mock GitHub GraphQL API
             respx_mock.post("https://api.github.com/graphql").mock(
                 return_value=httpx.Response(200, json={
@@ -89,6 +109,16 @@ class TestGenerateEndpoints:
                         }
                     }
                 })
+            )
+            
+            # MANDATORY: Mock the REST fallback for user data
+            respx_mock.get(f"https://api.github.com/users/{username}").mock(
+                return_value=httpx.Response(200, json=github_profile_data)
+            )
+            
+            # MANDATORY: Mock the REST fallback for repository data
+            respx_mock.get(f"https://api.github.com/users/{username}/repos").mock(
+                return_value=httpx.Response(200, json=github_repositories_data)
             )
             
             # Mock Groq API failure (rate limit)
@@ -128,6 +158,11 @@ class TestGenerateEndpoints:
         username = "octocat"
         
         with respx.mock() as respx_mock:
+            # MANDATORY: Mock the rate limit check
+            respx_mock.get("https://api.github.com/rate_limit").mock(
+                return_value=httpx.Response(200, json={"resources": {"core": {"remaining": 5000}}})
+            )
+            
             # Mock GitHub GraphQL API
             respx_mock.post("https://api.github.com/graphql").mock(
                 return_value=httpx.Response(200, json={
@@ -138,6 +173,16 @@ class TestGenerateEndpoints:
                         }
                     }
                 })
+            )
+            
+            # MANDATORY: Mock the REST fallback for user data
+            respx_mock.get(f"https://api.github.com/users/{username}").mock(
+                return_value=httpx.Response(200, json=github_profile_data)
+            )
+            
+            # MANDATORY: Mock the REST fallback for repository data
+            respx_mock.get(f"https://api.github.com/users/{username}/repos").mock(
+                return_value=httpx.Response(200, json=github_repositories_data)
             )
             
             # Mock both AI providers failing
@@ -164,11 +209,26 @@ class TestGenerateEndpoints:
         username = "nonexistent_user_xyz123"
         
         with respx.mock() as respx_mock:
-            # Mock GitHub API returning 404
+            # Mandatory: Mock rate limit check
+            respx_mock.get("https://api.github.com/rate_limit").mock(
+                return_value=httpx.Response(200, json={
+                    "resources": {"core": {"remaining": 5000, "limit": 5000, "reset": 1577836800}}
+                })
+            )
+            
+            # Mock GitHub GraphQL API returning user not found
             respx_mock.post("https://api.github.com/graphql").mock(
                 return_value=httpx.Response(200, json={
                     "data": {"user": None},
                     "errors": [{"message": "Could not resolve to a User with the login of 'nonexistent_user_xyz123'."}]
+                })
+            )
+            
+            # Mock REST API fallback for user data - 404
+            respx_mock.get(f"https://api.github.com/users/{username}").mock(
+                return_value=httpx.Response(404, json={
+                    "message": "Not Found", 
+                    "documentation_url": "https://docs.github.com/rest/reference/users#get-a-user"
                 })
             )
             
@@ -215,6 +275,11 @@ class TestGenerateEndpoints:
         username = "octocat"
         
         with respx.mock() as respx_mock:
+            # MANDATORY: Mock the rate limit check
+            respx_mock.get("https://api.github.com/rate_limit").mock(
+                return_value=httpx.Response(200, json={"resources": {"core": {"remaining": 5000}}})
+            )
+            
             # Mock GitHub GraphQL API
             respx_mock.post("https://api.github.com/graphql").mock(
                 return_value=httpx.Response(200, json={
@@ -225,6 +290,16 @@ class TestGenerateEndpoints:
                         }
                     }
                 })
+            )
+            
+            # MANDATORY: Mock the REST fallback for user data
+            respx_mock.get(f"https://api.github.com/users/{username}").mock(
+                return_value=httpx.Response(200, json=github_profile_data)
+            )
+            
+            # MANDATORY: Mock the REST fallback for repository data
+            respx_mock.get(f"https://api.github.com/users/{username}/repos").mock(
+                return_value=httpx.Response(200, json=github_repositories_data)
             )
             
             # Mock AI provider returning invalid JSON first, then valid
@@ -262,6 +337,11 @@ class TestGenerateEndpoints:
         username = "octocat"
         
         with respx.mock() as respx_mock:
+            # MANDATORY: Mock the rate limit check
+            respx_mock.get("https://api.github.com/rate_limit").mock(
+                return_value=httpx.Response(200, json={"resources": {"core": {"remaining": 5000}}})
+            )
+            
             # Mock GitHub GraphQL API
             respx_mock.post("https://api.github.com/graphql").mock(
                 return_value=httpx.Response(200, json={
@@ -272,6 +352,16 @@ class TestGenerateEndpoints:
                         }
                     }
                 })
+            )
+            
+            # MANDATORY: Mock the REST fallback for user data
+            respx_mock.get(f"https://api.github.com/users/{username}").mock(
+                return_value=httpx.Response(200, json=github_profile_data)
+            )
+            
+            # MANDATORY: Mock the REST fallback for repository data
+            respx_mock.get(f"https://api.github.com/users/{username}/repos").mock(
+                return_value=httpx.Response(200, json=github_repositories_data)
             )
             
             # Mock AI provider rate limiting
@@ -304,6 +394,11 @@ class TestGenerateEndpoints:
         username = "octocat"
         
         with respx.mock() as respx_mock:
+            # MANDATORY: Mock the rate limit check
+            respx_mock.get("https://api.github.com/rate_limit").mock(
+                return_value=httpx.Response(200, json={"resources": {"core": {"remaining": 5000}}})
+            )
+            
             # Mock fast responses
             respx_mock.post("https://api.github.com/graphql").mock(
                 return_value=httpx.Response(200, json={
@@ -314,6 +409,16 @@ class TestGenerateEndpoints:
                         }
                     }
                 })
+            )
+            
+            # MANDATORY: Mock the REST fallback for user data
+            respx_mock.get(f"https://api.github.com/users/{username}").mock(
+                return_value=httpx.Response(200, json=github_profile_data)
+            )
+            
+            # MANDATORY: Mock the REST fallback for repository data
+            respx_mock.get(f"https://api.github.com/users/{username}/repos").mock(
+                return_value=httpx.Response(200, json=github_repositories_data)
             )
             
             respx_mock.post("https://api.groq.com/openai/v1/chat/completions").mock(
@@ -397,7 +502,14 @@ class TestGenerateEndpoints:
         username = "octocat"
         
         with respx.mock() as respx_mock:
-            # Mock responses
+            # Mandatory: Mock rate limit check
+            respx_mock.get("https://api.github.com/rate_limit").mock(
+                return_value=httpx.Response(200, json={
+                    "resources": {"core": {"remaining": 5000, "limit": 5000, "reset": 1577836800}}
+                })
+            )
+            
+            # Mock GraphQL responses
             respx_mock.post("https://api.github.com/graphql").mock(
                 return_value=httpx.Response(200, json={
                     "data": {
@@ -407,6 +519,16 @@ class TestGenerateEndpoints:
                         }
                     }
                 })
+            )
+            
+            # Mock REST API fallback for user data
+            respx_mock.get(f"https://api.github.com/users/{username}").mock(
+                return_value=httpx.Response(200, json=github_profile_data)
+            )
+            
+            # Mock REST API fallback for repository data
+            respx_mock.get(f"https://api.github.com/users/{username}/repos").mock(
+                return_value=httpx.Response(200, json=github_repositories_data)
             )
             
             respx_mock.post("https://api.groq.com/openai/v1/chat/completions").mock(

@@ -7,26 +7,41 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Github, Sparkles, Code, Palette } from 'lucide-react';
 
-const LoadingSpinner = ({ username }) => {
+const LoadingSpinner = ({ username, jobStatus, jobProgress, onCancel }) => {
   const [currentStep, setCurrentStep] = useState(0);
+  
+  // Update current step based on real job progress or fallback to simulation
+  useEffect(() => {
+    if (jobProgress && jobProgress.completed_steps !== undefined) {
+      // Use real progress from backend
+      setCurrentStep(jobProgress.completed_steps);
+    } else {
+      // Fallback to simulated progress for better UX
+      const timer = setTimeout(() => {
+        setCurrentStep(prev => (prev + 1) % loadingSteps.length);
+      }, 3000);
+      
+      return () => clearTimeout(timer);
+    }
+  }, [jobProgress]);
   
   const loadingSteps = [
     {
       icon: Github,
-      title: "Fetching GitHub Profile",
-      description: `Analyzing ${username}'s repositories and contributions`,
+      title: "Analyzing GitHub Profile",
+      description: jobProgress?.current_step || `Fetching ${username}'s repositories and contributions`,
       duration: 3000
     },
     {
       icon: Sparkles,
-      title: "AI Analysis in Progress",
-      description: "Extracting skills, projects, and achievements",
+      title: "AI Processing",
+      description: jobProgress?.current_step || "Extracting skills, projects, and achievements",
       duration: 4000
     },
     {
       icon: Code,
-      title: "Generating Portfolio Content",
-      description: "Creating personalized bio and project descriptions",
+      title: "Generating Portfolio",
+      description: jobProgress?.current_step || "Creating personalized bio and project descriptions",
       duration: 3000
     },
     {
@@ -38,6 +53,13 @@ const LoadingSpinner = ({ username }) => {
   ];
 
   useEffect(() => {
+    if (jobProgress && jobProgress.completed_steps !== undefined) {
+      // Use real progress from backend
+      setCurrentStep(Math.min(jobProgress.completed_steps, loadingSteps.length - 1));
+      return; // Don't run simulation if we have real progress
+    }
+    
+    // Fallback simulation for better UX when no real progress available
     const timer = setTimeout(() => {
       if (currentStep < loadingSteps.length - 1) {
         setCurrentStep(currentStep + 1);
@@ -45,9 +67,12 @@ const LoadingSpinner = ({ username }) => {
     }, loadingSteps[currentStep]?.duration || 3000);
 
     return () => clearTimeout(timer);
-  }, [currentStep, loadingSteps]);
+  }, [currentStep, loadingSteps, jobProgress]);
 
-  const progressPercentage = ((currentStep + 1) / loadingSteps.length) * 100;
+  // Calculate progress percentage based on real or simulated progress
+  const progressPercentage = jobProgress && jobProgress.total_steps 
+    ? (jobProgress.completed_steps / jobProgress.total_steps) * 100
+    : ((currentStep + 1) / loadingSteps.length) * 100;
 
   return (
     <motion.div
@@ -190,6 +215,23 @@ const LoadingSpinner = ({ username }) => {
             </motion.div>
           ))}
         </div>
+
+        {/* Cancel Button */}
+        {onCancel && (
+          <motion.div
+            className="mt-6"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 2 }}
+          >
+            <button
+              onClick={onCancel}
+              className="px-4 py-2 text-sm text-gray-400 hover:text-gray-200 border border-gray-600 hover:border-gray-500 rounded-lg transition-colors"
+            >
+              Cancel Generation
+            </button>
+          </motion.div>
+        )}
 
         {/* Fun Fact */}
         <motion.div

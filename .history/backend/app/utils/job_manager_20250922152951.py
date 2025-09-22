@@ -1,0 +1,377 @@
+"""
+Job Manager for asynchronous portfolio generation.
+Implements background processing to solve browser timeout issues.
+"""
+
+import asyncio
+import uuid
+import time
+import logging
+from typing import Dict, Any, Optional, Callable
+from enum import Enum
+from dataclasses import dataclass, asdict
+from datetime import datetime, timedelta
+
+logger = logging.getLogger(__name__)
+
+
+class JobStatus(Enum):
+    """Job status enumeration."""
+    PENDING = "pending"
+    PROCESSING = "processing" 
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+@dataclass
+class JobProgress:
+    """Job progress tracking."""
+    current_step: str
+    total_steps: int
+    completed_steps: int
+    estimated_time_remaining: Optional[int] = None  # seconds
+    details: Optional[Dict[str, Any]] = None
+
+
+@dataclass
+class JobResult:
+    """Job result container."""
+    job_id: str
+    status: JobStatus
+    created_at: datetime
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    progress: Optional[JobProgress] = None
+    result_data: Optional[Dict[str, Any]] = None
+    error_message: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
+
+
+class JobManager:
+    """
+    In-memory job manager for asynchronous portfolio generation.
+    Provides non-blocking user experience through background processing.
+    """
+    
+    def __init__(self, max_concurrent_jobs: int = 5, job_timeout: int = 300):
+        """
+        Initialize job manager.
+        
+        Args:
+            max_concurrent_jobs: Maximum number of concurrent background jobs
+            job_timeout: Job timeout in seconds (default 5 minutes)
+        """
+        self.jobs: Dict[str, JobResult] = {}
+        self.active_tasks: Dict[str, asyncio.Task] = {}
+        self.max_concurrent_jobs = max_concurrent_jobs
+        self.job_timeout = job_timeout
+        self.semaphore = None  # Will be created in startup()
+        
+        # Background task will be created in startup()
+        self._cleanup_task = None
+        
+        logger.info(f"JobManager initialized with {max_concurrent_jobs} max concurrent jobs")
+    
+    def create_job(self, metadata: Optional[Dict[str, Any]] = None) -> str:
+        """
+        Create a new job and return its ID.
+        
+        Args:
+            metadata: Optional metadata for the job
+            
+        Returns:
+            Unique job ID
+        """
+        job_id = str(uuid.uuid4())
+        
+        job_result = JobResult(
+            job_id=job_id,
+            status=JobStatus.PENDING,
+            created_at=datetime.now(),
+            metadata=metadata or {}
+        )
+        
+        self.jobs[job_id] = job_result
+        logger.info(f"Created job {job_id}")
+        
+        return job_id
+    
+    async def start_job(
+        self, 
+        job_id: str, 
+        job_function: Callable,
+        *args,
+        **kwargs
+    ) -> bool:
+        """
+        Start a background job.
+        
+        Args:
+            job_id: The job ID to start
+            job_function: The async function to execute
+            *args: Arguments for the job function
+            **kwargs: Keyword arguments for the job function
+            
+        Returns:
+            True if job started successfully, False otherwise
+        """
+        if job_id not in self.jobs:
+            logger.error(f"Job {job_id} not found")
+            return False
+        
+        if len(self.active_tasks) >= self.max_concurrent_jobs:
+            logger.warning(f"Maximum concurrent jobs reached. Job {job_id} remains pending.")
+            return False
+        
+        # Update job status
+        self.jobs[job_id].status = JobStatus.PROCESSING
+        self.jobs[job_id].started_at = datetime.now()
+        
+        # Create and start the background task
+        task = asyncio.create_task(
+            self._execute_job_with_timeout(job_id, job_function, *args, **kwargs)
+        )
+        self.active_tasks[job_id] = task
+        
+        logger.info(f"Started background job {job_id}")
+        return True
+    
+    async def _execute_job_with_timeout(
+        self, 
+        job_id: str, 
+        job_function: Callable,
+        *args,
+        **kwargs
+    ):
+        """Execute job with timeout and error handling."""
+        async with self.semaphore:
+            try:
+                # Execute job with timeout
+                result = await asyncio.wait_for(
+                    job_function(job_id, *args, **kwargs),
+                    timeout=self.job_timeout
+                )
+                
+                # Update job with result
+                self.jobs[job_id].status = JobStatus.COMPLETED
+                self.jobs[job_id].completed_at = datetime.now()
+                self.jobs[job_id].result_data = result
+                
+                logger.info(f"Job {job_id} completed successfully")
+                
+            except asyncio.TimeoutError:
+                self.jobs[job_id].status = JobStatus.FAILED
+                self.jobs[job_id].error_message = f"Job timed out after {self.job_timeout} seconds"
+                self.jobs[job_id].completed_at = datetime.now()
+                logger.error(f"Job {job_id} timed out")
+                
+            except Exception as e:
+                self.jobs[job_id].status = JobStatus.FAILED
+                self.jobs[job_id].error_message = str(e)
+                self.jobs[job_id].completed_at = datetime.now()
+                logger.error(f"Job {job_id} failed: {e}")
+                
+            finally:
+                # Clean up active task
+                if job_id in self.active_tasks:
+                    del self.active_tasks[job_id]
+    
+    def get_job_status(self, job_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Get current job status and progress.
+        
+        Args:
+            job_id: The job ID to check
+            
+        Returns:
+            Job status dictionary or None if job not found
+        """
+        if job_id not in self.jobs:
+            return None
+        
+        job = self.jobs[job_id]
+        
+        status_dict = {
+            "job_id": job.job_id,
+            "status": job.status.value,
+            "created_at": job.created_at.isoformat(),
+            "metadata": job.metadata
+        }
+        
+        if job.started_at:
+            status_dict["started_at"] = job.started_at.isoformat()
+        
+        if job.completed_at:
+            status_dict["completed_at"] = job.completed_at.isoformat()
+            status_dict["duration"] = (job.completed_at - job.started_at).total_seconds() if job.started_at else None
+        
+        if job.progress:
+            status_dict["progress"] = asdict(job.progress)
+        
+        if job.error_message:
+            status_dict["error"] = job.error_message
+        
+        return status_dict
+    
+    def get_job_result(self, job_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Get job result if completed.
+        
+        Args:
+            job_id: The job ID to get results for
+            
+        Returns:
+            Job result dictionary or None if not found/not completed
+        """
+        if job_id not in self.jobs:
+            return None
+        
+        job = self.jobs[job_id]
+        
+        if job.status != JobStatus.COMPLETED:
+            return None
+        
+        return {
+            "job_id": job.job_id,
+            "status": job.status.value,
+            "result": job.result_data,
+            "completed_at": job.completed_at.isoformat(),
+            "duration": (job.completed_at - job.started_at).total_seconds() if job.started_at else None,
+            "metadata": job.metadata
+        }
+    
+    def set_job_progress(
+        self, 
+        job_id: str, 
+        current_step: str,
+        completed_steps: int,
+        total_steps: int,
+        estimated_time_remaining: Optional[int] = None,
+        details: Optional[Dict[str, Any]] = None
+    ):
+        """
+        Update job progress.
+        
+        Args:
+            job_id: The job ID to update
+            current_step: Description of current step
+            completed_steps: Number of completed steps
+            total_steps: Total number of steps
+            estimated_time_remaining: Estimated seconds remaining
+            details: Additional progress details
+        """
+        if job_id not in self.jobs:
+            return
+        
+        progress = JobProgress(
+            current_step=current_step,
+            total_steps=total_steps,
+            completed_steps=completed_steps,
+            estimated_time_remaining=estimated_time_remaining,
+            details=details
+        )
+        
+        self.jobs[job_id].progress = progress
+        logger.debug(f"Job {job_id} progress: {current_step} ({completed_steps}/{total_steps})")
+    
+    def cancel_job(self, job_id: str) -> bool:
+        """
+        Cancel a running job.
+        
+        Args:
+            job_id: The job ID to cancel
+            
+        Returns:
+            True if job was cancelled, False otherwise
+        """
+        if job_id not in self.jobs:
+            return False
+        
+        # Cancel active task
+        if job_id in self.active_tasks:
+            task = self.active_tasks[job_id]
+            task.cancel()
+            del self.active_tasks[job_id]
+        
+        # Update job status
+        self.jobs[job_id].status = JobStatus.CANCELLED
+        self.jobs[job_id].completed_at = datetime.now()
+        
+        logger.info(f"Cancelled job {job_id}")
+        return True
+    
+    def get_all_jobs(self, status_filter: Optional[JobStatus] = None) -> Dict[str, Dict[str, Any]]:
+        """
+        Get all jobs, optionally filtered by status.
+        
+        Args:
+            status_filter: Optional status to filter by
+            
+        Returns:
+            Dictionary of job statuses
+        """
+        result = {}
+        
+        for job_id, job in self.jobs.items():
+            if status_filter is None or job.status == status_filter:
+                result[job_id] = self.get_job_status(job_id)
+        
+        return result
+    
+    def cleanup_old_jobs(self, max_age_hours: int = 24):
+        """
+        Clean up old completed/failed jobs.
+        
+        Args:
+            max_age_hours: Maximum age in hours before cleanup
+        """
+        cutoff_time = datetime.now() - timedelta(hours=max_age_hours)
+        jobs_to_remove = []
+        
+        for job_id, job in self.jobs.items():
+            if (job.status in [JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED] and
+                job.created_at < cutoff_time):
+                jobs_to_remove.append(job_id)
+        
+        for job_id in jobs_to_remove:
+            del self.jobs[job_id]
+            logger.debug(f"Cleaned up old job {job_id}")
+        
+        if jobs_to_remove:
+            logger.info(f"Cleaned up {len(jobs_to_remove)} old jobs")
+    
+    def _start_cleanup_task(self):
+        """Start periodic cleanup task."""
+        async def cleanup_loop():
+            while True:
+                try:
+                    await asyncio.sleep(3600)  # Run every hour
+                    self.cleanup_old_jobs()
+                except Exception as e:
+                    logger.error(f"Cleanup task error: {e}")
+        
+        if self._cleanup_task is None:
+            self._cleanup_task = asyncio.create_task(cleanup_loop())
+    
+    def get_stats(self) -> Dict[str, Any]:
+        """Get job manager statistics."""
+        total_jobs = len(self.jobs)
+        status_counts = {}
+        
+        for status in JobStatus:
+            status_counts[status.value] = sum(
+                1 for job in self.jobs.values() if job.status == status
+            )
+        
+        return {
+            "total_jobs": total_jobs,
+            "active_jobs": len(self.active_tasks),
+            "max_concurrent_jobs": self.max_concurrent_jobs,
+            "status_breakdown": status_counts,
+            "uptime_seconds": time.time() - getattr(self, '_start_time', time.time())
+        }
+
+
+# Global job manager instance
+job_manager = JobManager()

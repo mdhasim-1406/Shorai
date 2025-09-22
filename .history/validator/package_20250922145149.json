@@ -1,0 +1,22 @@
+{
+  "name": "shorai-jsx-validator",
+  "version": "1.0.0",
+  "description": "Microservice for validating JSX code using Babel parser",
+  "main": "validator.js",
+  "scripts": {
+    "start": "node validator.js",
+    "dev": "nodemon validator.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "@babel/parser": "^7.23.0",
+    "@babel/traverse": "^7.23.0",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}

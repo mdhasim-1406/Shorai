@@ -1,0 +1,3 @@
+🚀 Shorai JSX Validator running on port 3001
+📊 Health check: http://localhost:3001/health
+🔍 Validation endpoint: http://localhost:3001/validate

@@ -283,6 +283,15 @@ class EnhancedGitHubService:
             Tuple of (normalized_profile, normalized_repositories)
         """
         # Normalize profile data
+        repositories_data = graphql_data.get('repositories')
+        public_repos_count = repositories_data.get('totalCount', 0) if isinstance(repositories_data, dict) else 0
+        
+        followers_data = graphql_data.get('followers') 
+        followers_count = followers_data.get('totalCount', 0) if isinstance(followers_data, dict) else 0
+        
+        following_data = graphql_data.get('following')
+        following_count = following_data.get('totalCount', 0) if isinstance(following_data, dict) else 0
+        
         profile = {
             'login': graphql_data.get('login'),
             'name': graphql_data.get('name'),
@@ -294,9 +303,9 @@ class EnhancedGitHubService:
             'twitter_username': graphql_data.get('twitterUsername'),
             'avatar_url': graphql_data.get('avatarUrl'),
             'html_url': graphql_data.get('url'),
-            'public_repos': graphql_data.get('repositories', {}).get('totalCount', 0),
-            'followers': graphql_data.get('followers', {}).get('totalCount', 0),
-            'following': graphql_data.get('following', {}).get('totalCount', 0),
+            'public_repos': public_repos_count,
+            'followers': followers_count,
+            'following': following_count,
             'created_at': graphql_data.get('createdAt'),
             'updated_at': graphql_data.get('updatedAt'),
         }
@@ -306,23 +315,48 @@ class EnhancedGitHubService:
         repo_nodes = graphql_data.get('repositories', {}).get('nodes', [])
         
         for repo in repo_nodes:
+            # Safely extract primary language
+            primary_language = repo.get('primaryLanguage')
+            language_name = primary_language.get('name') if isinstance(primary_language, dict) else None
+            
+            # Safely extract watchers count
+            watchers = repo.get('watchers')
+            watchers_count = watchers.get('totalCount', 0) if isinstance(watchers, dict) else 0
+            
+            # Safely extract languages data
+            languages_data = repo.get('languages')
+            if isinstance(languages_data, dict):
+                languages_list = [lang['name'] for lang in languages_data.get('nodes', []) if isinstance(lang, dict)]
+                total_size = languages_data.get('totalSize', 0)
+            else:
+                languages_list = []
+                total_size = 0
+            
+            # Safely extract repository topics
+            repo_topics = repo.get('repositoryTopics')
+            if isinstance(repo_topics, dict):
+                topics_list = [topic['topic']['name'] for topic in repo_topics.get('nodes', []) 
+                              if isinstance(topic, dict) and isinstance(topic.get('topic'), dict)]
+            else:
+                topics_list = []
+            
             normalized_repo = {
                 'name': repo.get('name'),
                 'description': repo.get('description'),
                 'html_url': repo.get('url'),
                 'homepage': repo.get('homepageUrl'),
-                'language': repo.get('primaryLanguage', {}).get('name') if repo.get('primaryLanguage') else None,
+                'language': language_name,
                 'stargazers_count': repo.get('stargazerCount', 0),
                 'forks_count': repo.get('forkCount', 0),
-                'watchers_count': repo.get('watchers', {}).get('totalCount', 0),
+                'watchers_count': watchers_count,
                 'created_at': repo.get('createdAt'),
                 'updated_at': repo.get('updatedAt'),
-                'topics': [topic['topic']['name'] for topic in repo.get('repositoryTopics', {}).get('nodes', [])],
-                'languages': [lang['name'] for lang in repo.get('languages', {}).get('nodes', [])],
+                'topics': topics_list,
+                'languages': languages_list,
                 'has_issues': repo.get('hasIssuesEnabled', False),
                 'has_wiki': repo.get('hasWikiEnabled', False),
                 'archived': repo.get('isArchived', False),
-                'size': repo.get('languages', {}).get('totalSize', 0),
+                'size': total_size,
             }
             repositories.append(normalized_repo)
         
@@ -422,6 +456,48 @@ class EnhancedGitHubService:
         logger.info(f"Found {len(filtered_repos)} quality repositories for {username}")
         
         return profile, filtered_repos
+
+    async def get_repository_readme(self, username: str, repo_name: str) -> Optional[str]:
+        """
+        Fetch README content for a specific repository.
+        
+        Args:
+            username: GitHub username
+            repo_name: Repository name
+            
+        Returns:
+            README content as string, or None if not found
+        """
+        try:
+            # Check rate limit first
+            if not await self._check_rate_limit():
+                logger.warning("Rate limit exceeded - cannot fetch README")
+                await asyncio.sleep(60)  # Wait before retrying
+                return None
+            
+            url = f"{self.base_url}/repos/{username}/{repo_name}/readme"
+            
+            async with httpx.AsyncClient() as client:
+                response = await client.get(url, headers=self.headers)
+                if response.status_code == 200:
+                    data = response.json()
+                    # README content is base64 encoded
+                    content = data.get('content', '')
+                    if content:
+                        import base64
+                        decoded_content = base64.b64decode(content).decode('utf-8')
+                        logger.info(f"Successfully fetched README for {username}/{repo_name}")
+                        return decoded_content
+                elif response.status_code == 404:
+                    logger.debug(f"No README found for {username}/{repo_name}")
+                    return None
+                else:
+                    logger.warning(f"Failed to fetch README for {username}/{repo_name}: {response.status_code}")
+                    return None
+                        
+        except Exception as e:
+            logger.error(f"Error fetching README for {username}/{repo_name}: {str(e)}")
+            return None
 
 
 # Create a global instance

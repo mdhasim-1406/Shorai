@@ -28,18 +28,33 @@ const APP_STATES = {
 };
 
 function App() {
-  // State Management
+  // State Management - Asynchronous Job-Based Architecture
   const [appState, setAppState] = useState(APP_STATES.INPUT);
   const [username, setUsername] = useState('');
   const [portfolioData, setPortfolioData] = useState(null);
   const [componentCode, setComponentCode] = useState('');
   const [error, setError] = useState(null);
   const [metadata, setMetadata] = useState(null);
+  
+  // Job Management State
+  const [jobId, setJobId] = useState(null);
+  const [jobStatus, setJobStatus] = useState(null);
+  const [jobProgress, setJobProgress] = useState(null);
+  const [pollingIntervalId, setPollingIntervalId] = useState(null);
 
   // Check backend health on mount
   useEffect(() => {
     checkBackendHealth();
   }, []);
+
+  // Cleanup polling interval on unmount
+  useEffect(() => {
+    return () => {
+      if (pollingIntervalId) {
+        clearInterval(pollingIntervalId);
+      }
+    };
+  }, [pollingIntervalId]);
 
   const checkBackendHealth = async () => {
     try {
@@ -48,6 +63,65 @@ function App() {
     } catch (error) {
       console.warn('⚠️ Backend health check failed:', error.message);
     }
+  };
+
+  // Polling Logic for Job Status
+  const startPolling = (currentJobId) => {
+    const intervalId = setInterval(async () => {
+      try {
+        console.log(`🔄 Polling job status for: ${currentJobId}`);
+        const statusResponse = await shoraiAPI.getJobStatus(currentJobId);
+        
+        // Update job status and progress
+        setJobStatus(statusResponse.status);
+        setJobProgress(statusResponse.progress);
+        
+        console.log(`📊 Job status: ${statusResponse.status}`, statusResponse.progress);
+        
+        // Check if job is completed or failed
+        if (statusResponse.status === 'completed') {
+          clearInterval(intervalId);
+          setPollingIntervalId(null);
+          
+          console.log('✅ Job completed, fetching final result...');
+          
+          // Fetch the final result
+          try {
+            const result = await shoraiAPI.getJobResult(currentJobId);
+            
+            console.log('✅ Portfolio generated successfully');
+            
+            // Update state with results
+            setPortfolioData(result.portfolioData);
+            setComponentCode(result.componentCode);
+            setMetadata(result.metadata);
+            setAppState(APP_STATES.SUCCESS);
+            
+          } catch (resultError) {
+            console.error('❌ Failed to fetch job result:', resultError);
+            setError(resultError);
+            setAppState(APP_STATES.ERROR);
+          }
+          
+        } else if (statusResponse.status === 'failed') {
+          clearInterval(intervalId);
+          setPollingIntervalId(null);
+          
+          console.error('❌ Job failed:', statusResponse.error);
+          setError(new Error(statusResponse.error || 'Portfolio generation failed'));
+          setAppState(APP_STATES.ERROR);
+        }
+        
+      } catch (pollError) {
+        console.error('❌ Polling error:', pollError);
+        clearInterval(intervalId);
+        setPollingIntervalId(null);
+        setError(pollError);
+        setAppState(APP_STATES.ERROR);
+      }
+    }, 2000); // Poll every 2 seconds
+    
+    setPollingIntervalId(intervalId);
   };
 
   const handleGenerate = async (inputUsername) => {
@@ -65,24 +139,57 @@ function App() {
     setError(null);
     setPortfolioData(null);
     setComponentCode('');
+    setJobId(null);
+    setJobStatus(null);
+    setJobProgress(null);
+    
+    // Clear any existing polling
+    if (pollingIntervalId) {
+      clearInterval(pollingIntervalId);
+      setPollingIntervalId(null);
+    }
 
     try {
-      console.log(`🚀 Starting portfolio generation for: ${validation.username}`);
+      console.log(`🚀 Starting portfolio generation job for: ${validation.username}`);
       
-      const result = await shoraiAPI.generatePortfolio(validation.username);
+      // Step A: Start the generation job
+      const newJobId = await shoraiAPI.startGenerationJob(validation.username, 'professional');
       
-      console.log('✅ Portfolio generated successfully');
+      console.log(`✅ Job created with ID: ${newJobId}`);
       
-      // Update state with results
-      setPortfolioData(result.portfolioData);
-      setComponentCode(result.componentCode);
-      setMetadata(result.metadata);
-      setAppState(APP_STATES.SUCCESS);
+      // Step B: Store job ID
+      setJobId(newJobId);
       
-    } catch (err) {
-      console.error('❌ Portfolio generation failed:', err);
-      logError(err, { username: validation.username, step: 'generation' });
-      setError(err);
+      // Step C: Start polling for status
+      startPolling(newJobId);
+      
+    } catch (error) {
+      console.error('❌ Failed to start portfolio generation job:', error);
+      
+      // PROCEDURE II: Intelligent Frontend Error Normalization
+      let errorMessage = "An unexpected error occurred. Please try again.";
+      if (error.response) {
+        // This logic block intelligently distinguishes between error types.
+        switch (error.response.status) {
+          case 404:
+            errorMessage = "API Connection Error: The server endpoint was not found. Please contact support.";
+            break;
+          case 422:
+            errorMessage = "Invalid Input: Please check the GitHub username and try again.";
+            break;
+          case 502:
+            errorMessage = "AI Service Error: The AI provider failed to generate a response.";
+            break;
+          default:
+            errorMessage = error.response.data?.detail || "An unknown server error occurred.";
+        }
+      }
+      
+      const enhancedError = new Error(errorMessage);
+      enhancedError.originalError = error;
+      
+      logError(enhancedError, { username: validation.username, step: 'job_creation' });
+      setError(enhancedError);
       setAppState(APP_STATES.ERROR);
     }
   };
@@ -94,12 +201,21 @@ function App() {
   };
 
   const handleReset = () => {
+    // Clear polling if active
+    if (pollingIntervalId) {
+      clearInterval(pollingIntervalId);
+      setPollingIntervalId(null);
+    }
+    
     setAppState(APP_STATES.INPUT);
     setUsername('');
     setPortfolioData(null);
     setComponentCode('');
     setError(null);
     setMetadata(null);
+    setJobId(null);
+    setJobStatus(null);
+    setJobProgress(null);
   };
 
   const handleRetry = () => {
@@ -107,6 +223,21 @@ function App() {
       handleGenerate(username);
     } else {
       handleReset();
+    }
+  };
+
+  const handleCancel = async () => {
+    if (jobId && pollingIntervalId) {
+      try {
+        await shoraiAPI.cancelJob(jobId);
+        console.log('✅ Job cancelled successfully');
+      } catch (error) {
+        console.warn('⚠️ Failed to cancel job:', error.message);
+      } finally {
+        clearInterval(pollingIntervalId);
+        setPollingIntervalId(null);
+        handleReset();
+      }
     }
   };
 
@@ -219,6 +350,9 @@ function App() {
               <LoadingSpinner
                 key="loading"
                 username={username}
+                jobStatus={jobStatus}
+                jobProgress={jobProgress}
+                onCancel={handleCancel}
               />
             )}
 

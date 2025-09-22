@@ -20,9 +20,8 @@ from freezegun import freeze_time
 
 # Import the FastAPI app and dependencies
 from app.main import app
-from app.config.providers import PROVIDER_CONFIGS, FEATURE_FLAGS
 from app.services.github_service_enhanced import enhanced_github_service
-from app.services.multi_provider_ai import multi_provider_manager
+from app.services.simple_ai_service import simple_ai_service
 from app.models import GitHubUsernameRequest, PortfolioResponse
 
 
@@ -30,14 +29,6 @@ from app.models import GitHubUsernameRequest, PortfolioResponse
 TEST_CONFIG = {
     "GITHUB_TOKEN": "test_github_token_12345",
     "GROQ_API_KEY": "test_groq_key_67890",
-    "NIM_API_KEY": "test_nim_key_54321",
-    "MULTI_PROVIDER_ENABLED": "true",
-    "AUTOMATIC_FALLBACK": "true",
-    "CIRCUIT_BREAKER_ENABLED": "true",
-    "PROVIDER_SWITCHING_THRESHOLD": "0.9",
-    "REQUEST_TIMEOUT": "10",
-    "GROQ_RATE_LIMIT_RPM": "30",
-    "NIM_RATE_LIMIT_RPM": "60",
 }
 
 
@@ -464,42 +455,19 @@ def nim_chat_completion_response(valid_portfolio_data):
     }
 
 
-# Provider Mock Fixtures
+# AI Service Mock Fixtures
 @pytest.fixture
-def mock_provider_manager():
-    """Mock multi-provider manager for isolated testing."""
-    manager = AsyncMock()
-    manager.generate_portfolio_data.return_value = valid_portfolio_data()
-    manager.generate_react_component.return_value = valid_react_component()
-    manager.generate_complete_portfolio.return_value = (
-        valid_portfolio_data(), 
-        valid_react_component()
-    )
-    manager.check_all_providers_health.return_value = {
-        "groq": True,
-        "nim": True
-    }
-    manager.get_provider_stats.return_value = {
-        "groq": {
-            "status": "healthy",
-            "requests": 10,
-            "successes": 9,
-            "failures": 1,
-            "rate_limited": False,
-            "current_rpm": 5,
-            "current_tpm": 2500
-        },
-        "nim": {
-            "status": "healthy", 
-            "requests": 5,
-            "successes": 5,
-            "failures": 0,
-            "rate_limited": False,
-            "current_rpm": 2,
-            "current_tpm": 1200
-        }
-    }
-    return manager
+def mock_ai_service():
+    """Mock simple AI service for isolated testing."""
+    service = AsyncMock()
+    service.generate_portfolio_data.return_value = valid_portfolio_data()
+    service.generate_react_component.return_value = valid_react_component()
+    service.api_key = "test_groq_key_67890"
+    service.model = "llama-3.1-70b-versatile"
+    service.semaphore._value = 1
+    service.request_delay = 2.5
+    service.last_request_time = 0
+    return service
 
 
 @pytest.fixture

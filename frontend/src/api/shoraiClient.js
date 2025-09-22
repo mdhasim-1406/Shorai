@@ -5,17 +5,21 @@
 
 import axios from 'axios';
 
-// Get API base URL from environment variables
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+// This is the definitive, correct implementation.
+// DECOMMISSION any hardcoded base URL.
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
 
 // Create axios instance with default configuration
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 60000, // 60 seconds timeout for portfolio generation
+  timeout: 10000, // 10 seconds timeout for async operations
   headers: {
     'Content-Type': 'application/json',
   },
 });
+
+// Debug: Print resolved API base URL once
+console.log(`Shorai API base URL: ${API_BASE_URL}`);
 
 // Request interceptor for logging
 apiClient.interceptors.request.use(
@@ -70,15 +74,16 @@ apiClient.interceptors.response.use(
 );
 
 /**
- * API Methods
+ * API Methods - Asynchronous Job-Based Architecture
  */
 export const shoraiAPI = {
   /**
-   * Generate a student portfolio from GitHub username
+   * Start a portfolio generation job
    * @param {string} username - GitHub username
-   * @returns {Promise<Object>} Portfolio data and component code
+   * @param {string} style - Portfolio style (default: 'professional')
+   * @returns {Promise<string>} Job ID for tracking progress
    */
-  async generatePortfolio(username) {
+  async startGenerationJob(username, style = 'professional') {
     if (!username || typeof username !== 'string') {
       throw new Error('Valid GitHub username is required');
     }
@@ -89,23 +94,70 @@ export const shoraiAPI = {
     }
 
     try {
-      const response = await apiClient.post('/generate', {
-        username: trimmedUsername
+      const response = await apiClient.post('/generate/start', {
+        github_username: trimmedUsername,
+        style: style
       });
 
-      const { portfolio_data, component_code, generation_metadata } = response.data;
+      if (!response.data.job_id) {
+        throw new Error('Invalid response from server: missing job ID');
+      }
 
-      if (!portfolio_data || !component_code) {
+      return response.data.job_id;
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  /**
+   * Poll for job status and progress
+   * @param {string} jobId - Job ID to check
+   * @returns {Promise<Object>} Job status response
+   */
+  async getJobStatus(jobId) {
+    if (!jobId || typeof jobId !== 'string') {
+      throw new Error('Valid job ID is required');
+    }
+
+    try {
+      const response = await apiClient.get(`/generate/status/${jobId}`);
+      return response.data;
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  /**
+   * Get the final portfolio result
+   * @param {string} jobId - Job ID to get result for
+   * @returns {Promise<Object>} Portfolio generation result
+   */
+  async getJobResult(jobId) {
+    if (!jobId || typeof jobId !== 'string') {
+      throw new Error('Valid job ID is required');
+    }
+
+    try {
+      const response = await apiClient.get(`/generate/result/${jobId}`);
+      
+      const { result } = response.data;
+      
+      if (!result || !result.generated_code || !result.structured_data) {
         throw new Error('Invalid response from server: missing portfolio data or component code');
       }
 
       return {
-        portfolioData: portfolio_data,
-        componentCode: component_code,
-        metadata: generation_metadata
+        portfolioData: result.structured_data,
+        componentCode: result.generated_code,
+        metadata: result.metadata,
+        jobInfo: {
+          jobId: response.data.job_id,
+          status: response.data.status,
+          completedAt: response.data.completed_at,
+          duration: response.data.duration
+        }
       };
     } catch (error) {
-      // Re-throw with context
       throw error;
     }
   },
@@ -116,8 +168,9 @@ export const shoraiAPI = {
    */
   async checkHealth() {
     try {
-      const response = await apiClient.get('/health');
-      return response.data;
+      // Use the base URL without /api/v1 for health check
+      const healthResponse = await axios.get(`${API_BASE_URL.replace('/api/v1', '')}/health`);
+      return healthResponse.data;
     } catch (error) {
       throw new Error('Backend health check failed');
     }
@@ -129,10 +182,42 @@ export const shoraiAPI = {
    */
   async getRateLimit() {
     try {
-      const response = await apiClient.get('/github/rate-limit');
-      return response.data;
+      // Use the base URL without /api/v1 for rate limit check
+      const rateLimitResponse = await axios.get(`${API_BASE_URL.replace('/api/v1', '')}/github/rate-limit`);
+      return rateLimitResponse.data;
     } catch (error) {
       throw new Error('Failed to get rate limit information');
+    }
+  },
+
+  /**
+   * Cancel a running job
+   * @param {string} jobId - Job ID to cancel
+   * @returns {Promise<Object>} Cancellation confirmation
+   */
+  async cancelJob(jobId) {
+    if (!jobId || typeof jobId !== 'string') {
+      throw new Error('Valid job ID is required');
+    }
+
+    try {
+      const response = await apiClient.delete(`/generate/cancel/${jobId}`);
+      return response.data;
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  /**
+   * Get generation statistics
+   * @returns {Promise<Object>} System statistics
+   */
+  async getGenerationStats() {
+    try {
+      const response = await apiClient.get('/generate/stats');
+      return response.data;
+    } catch (error) {
+      throw error;
     }
   }
 };

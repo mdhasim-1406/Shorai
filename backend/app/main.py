@@ -5,13 +5,14 @@ Provides REST API endpoints for generating portfolios from GitHub profiles.
 
 import os
 import time
+import json
 from datetime import datetime
 from typing import Dict, Any
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from dotenv import load_dotenv
 import logging
 
@@ -20,12 +21,17 @@ from .models import (
     PortfolioResponse, 
     PortfolioData,
     ErrorResponse,
-    HealthCheckResponse
+    HealthCheckResponse,
+    CodeGenerationRequest,
+    CodeGenerationResponse
 )
 from .services.github_service_enhanced import enhanced_github_service
-from .services.ai_service import groq_service
+from .services.simple_ai_service import simple_ai_service
 from .services.multi_provider_ai import multi_provider_manager
-from .config.providers import FEATURE_FLAGS
+from .utils.job_manager import job_manager
+
+# Import route modules
+from .routes import portfolio, ingest
 
 # Load environment variables
 load_dotenv()
@@ -44,6 +50,9 @@ async def lifespan(app: FastAPI):
     # Startup
     logger.info("Starting Shorai Portfolio Generator API")
     
+    # Initialize job manager
+    await job_manager.startup()
+    
     # Validate required environment variables
     required_vars = ['GROQ_API_KEY']
     missing_vars = [var for var in required_vars if not os.getenv(var)]
@@ -61,6 +70,7 @@ async def lifespan(app: FastAPI):
     
     # Shutdown
     logger.info("Shutting down Shorai Portfolio Generator API")
+    await job_manager.shutdown()
 
 
 # Create FastAPI application
@@ -89,6 +99,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Include route modules
+app.include_router(ingest.router, prefix="/api/v1", tags=["LinkedIn Ingestion"])
+app.include_router(portfolio.router, prefix="/api/v1", tags=["Portfolio Generation"])
+
 
 # Custom exception handler
 @app.exception_handler(HTTPException)
@@ -108,7 +122,7 @@ async def http_exception_handler(request: Request, exc: HTTPException):
     
     return JSONResponse(
         status_code=exc.status_code,
-        content=error_response.dict()
+        content=error_response.model_dump()
     )
 
 
@@ -129,7 +143,7 @@ async def global_exception_handler(request: Request, exc: Exception):
     
     return JSONResponse(
         status_code=500,
-        content=error_response.dict()
+        content=error_response.model_dump()
     )
 
 
@@ -176,29 +190,16 @@ async def health_check():
     except Exception:
         services_status["github"] = "error"
     
-    # Check AI providers
+    # Check AI service
     try:
-        ai_health = await multi_provider_manager.check_all_providers_health()
-        services_status["ai_providers"] = ai_health
-        
-        # Overall AI service status
-        healthy_providers = sum(1 for status in ai_health.values() if status)
-        if healthy_providers > 0:
+        # Simple health check - verify API key is present
+        if simple_ai_service.api_key:
             services_status["ai_service"] = "healthy"
         else:
             services_status["ai_service"] = "error"
-            
     except Exception as e:
         logger.error(f"AI service health check failed: {str(e)}")
         services_status["ai_service"] = "error"
-        services_status["ai_providers"] = {}
-    
-    # Add provider statistics
-    try:
-        provider_stats = multi_provider_manager.get_provider_stats()
-        services_status["provider_stats"] = provider_stats
-    except Exception:
-        services_status["provider_stats"] = {}
     
     return HealthCheckResponse(
         status="healthy",
@@ -207,104 +208,28 @@ async def health_check():
     )
 
 
-@app.post("/generate", response_model=PortfolioResponse)
-async def generate_portfolio(request: GitHubUsernameRequest):
-    """
-    Generate a complete student portfolio from a GitHub username.
-    
-    This endpoint:
-    1. Fetches the user's GitHub profile and repositories
-    2. Uses AI to generate structured portfolio data
-    3. Creates a beautiful React component for the portfolio
-    4. Returns both the data and component code
-    
-    Args:
-        request: GitHub username request
-        
-    Returns:
-        Portfolio data and React component code
-        
-    Raises:
-        HTTPException: Various HTTP errors for different failure scenarios
-    """
-    username = request.username
-    logger.info(f"Starting portfolio generation for GitHub user: {username}")
-    
-    try:
-        # Step 1: Fetch GitHub data
-        logger.info(f"Fetching GitHub data for {username}")
-        profile, repositories = await enhanced_github_service.get_user_data(username)
-        
-        logger.info(f"Found {len(repositories)} repositories for {username}")
-        
-        # Step 2: Generate portfolio using AI
-        logger.info(f"Generating AI-powered portfolio for {username}")
-        portfolio_data, component_code = await groq_service.generate_complete_portfolio(
-            profile, repositories
-        )
-        
-        # Step 3: Validate generated data
-        try:
-            # Validate portfolio data structure
-            validated_portfolio_data = PortfolioData(**portfolio_data)
-        except Exception as e:
-            logger.error(f"Portfolio data validation failed: {str(e)}")
-            raise HTTPException(
-                status_code=422,
-                detail=f"Generated portfolio data is invalid: {str(e)}"
-            )
-        
-        # Step 4: Prepare response
-        generation_metadata = {
-            "github_username": username,
-            "repositories_count": len(repositories),
-            "generated_at": datetime.utcnow().isoformat(),
-            "github_profile_data": {
-                "public_repos": profile.get('public_repos', 0),
-                "followers": profile.get('followers', 0),
-                "following": profile.get('following', 0)
-            }
-        }
-        
-        response = PortfolioResponse(
-            portfolio_data=validated_portfolio_data,
-            component_code=component_code,
-            generation_metadata=generation_metadata
-        )
-        
-        logger.info(f"Successfully generated portfolio for {username}")
-        return response
-        
-    except HTTPException:
-        # Re-raise HTTP exceptions (they're already properly formatted)
-        raise
-        
-    except Exception as e:
-        logger.error(f"Unexpected error generating portfolio for {username}: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail="An unexpected error occurred during portfolio generation"
-        )
+# Legacy endpoint removed - use /api/v1/generate/start for new asynchronous API
 
 
-@app.get("/providers/stats")
-async def get_provider_stats():
-    """Get detailed AI provider statistics and status."""
+@app.get("/ai/status")
+async def get_ai_status():
+    """Get AI service status and throttling info."""
     try:
-        stats = multi_provider_manager.get_provider_stats()
-        health = await multi_provider_manager.check_all_providers_health()
-        
         return {
-            "providers": stats,
-            "health_status": health,
-            "multi_provider_enabled": FEATURE_FLAGS.get('multi_provider_enabled', False),
-            "automatic_fallback": FEATURE_FLAGS.get('automatic_fallback', False)
+            "service": "simple_ai_service",
+            "model": simple_ai_service.model,
+            "throttling": {
+                "semaphore_limit": simple_ai_service.semaphore._value,
+                "request_delay": simple_ai_service.request_delay,
+                "last_request_time": simple_ai_service.last_request_time
+            },
+            "api_key_configured": bool(simple_ai_service.api_key)
         }
     except Exception as e:
-        logger.error(f"Error getting provider stats: {str(e)}")
+        logger.error(f"Error getting AI status: {str(e)}")
         raise HTTPException(
             status_code=500,
-            detail="Failed to get provider statistics"
+            detail="Failed to get AI service status"
         )
 
 
@@ -320,16 +245,9 @@ async def get_github_rate_limit():
             status_code=500,
             detail="Failed to check GitHub rate limit"
         )
-    """Get current GitHub API rate limit status."""
-    try:
-        rate_limit_info = await enhanced_github_service._check_rate_limit()
-        return {"rate_limit_ok": rate_limit_info}
-    except Exception as e:
-        logger.error(f"Error checking GitHub rate limit: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to check GitHub rate limit"
-        )
+
+
+# Legacy code generation endpoint removed - use /api/v1/generate/start for new asynchronous API
 
 
 if __name__ == "__main__":

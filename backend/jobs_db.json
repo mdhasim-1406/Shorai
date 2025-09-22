@@ -1,0 +1,190 @@
+{
+  "31151911-b182-4586-a25a-ba1655b6d307": {
+    "job_id": "31151911-b182-4586-a25a-ba1655b6d307",
+    "status": "completed",
+    "created_at": "2025-09-22T20:31:15.534266",
+    "started_at": "2025-09-22T20:31:15.534578",
+    "completed_at": "2025-09-22T20:31:53.358523",
+    "progress": {
+      "current_step": "Finalizing portfolio",
+      "total_steps": 4,
+      "completed_steps": 4,
+      "estimated_time_remaining": null,
+      "details": null
+    },
+    "result_data": {
+      "generated_code": "import React from 'react';\n\nconst Portfolio = () => {\n    return (\n        <div className=\"min-h-screen bg-gray-50\">\n            <header className=\"py-16 text-center\">\n                <h1 className=\"text-4xl font-bold text-gray-900\">Developer Portfolio</h1>\n                <p className=\"text-gray-600 mt-4\">Software Engineer & Developer</p>\n            </header>\n            <main className=\"max-w-4xl mx-auto px-4 py-8\">\n                <section className=\"bg-white rounded-lg shadow p-6\">\n                    <h2 className=\"text-2xl font-bold mb-4\">About</h2>\n                    <p className=\"text-gray-700\">Passionate software developer with experience in modern web technologies.</p>\n                </section>\n            </main>\n        </div>\n    );\n};\n\nexport default Portfolio;",
+      "structured_data": {
+        "personal_info": {
+          "name": "Developer",
+          "title": "Software Engineer"
+        },
+        "skills": {
+          "primary": [
+            "JavaScript",
+            "React"
+          ]
+        },
+        "projects": []
+      },
+      "style": "professional",
+      "metadata": {
+        "github_username": "octocat",
+        "has_github_data": true,
+        "has_linkedin_data": false,
+        "generation_method": "multi_provider_chunked",
+        "validation_passed": true,
+        "template_preferences": null
+      }
+    },
+    "error_message": null,
+    "metadata": {
+      "github_username": "octocat",
+      "style": "professional",
+      "has_linkedin_data": false,
+      "has_github_data": false,
+      "template_preferences": null
+    }
+  },
+  "637c879b-c5b3-4127-b094-63b6755287c1": {
+    "job_id": "637c879b-c5b3-4127-b094-63b6755287c1",
+    "status": "completed",
+    "created_at": "2025-09-22T20:32:47.207355",
+    "started_at": "2025-09-22T20:32:47.208165",
+    "completed_at": "2025-09-22T20:33:23.185190",
+    "progress": {
+      "current_step": "Finalizing portfolio",
+      "total_steps": 4,
+      "completed_steps": 4,
+      "estimated_time_remaining": null,
+      "details": null
+    },
+    "result_data": {
+      "generated_code": "import React from 'react';\n\nconst Portfolio = () => {\n    return (\n        <div className=\"min-h-screen bg-gray-50\">\n            <header className=\"py-16 text-center\">\n                <h1 className=\"text-4xl font-bold text-gray-900\">Developer Portfolio</h1>\n                <p className=\"text-gray-600 mt-4\">Software Engineer & Developer</p>\n            </header>\n            <main className=\"max-w-4xl mx-auto px-4 py-8\">\n                <section className=\"bg-white rounded-lg shadow p-6\">\n                    <h2 className=\"text-2xl font-bold mb-4\">About</h2>\n                    <p className=\"text-gray-700\">Passionate software developer with experience in modern web technologies.</p>\n                </section>\n            </main>\n        </div>\n    );\n};\n\nexport default Portfolio;",
+      "structured_data": {
+        "personal_info": {
+          "name": "Developer",
+          "title": "Software Engineer"
+        },
+        "skills": {
+          "primary": [
+            "JavaScript",
+            "React"
+          ]
+        },
+        "projects": []
+      },
+      "style": "professional",
+      "metadata": {
+        "github_username": "octocat",
+        "has_github_data": true,
+        "has_linkedin_data": false,
+        "generation_method": "multi_provider_chunked",
+        "validation_passed": true,
+        "template_preferences": null
+      }
+    },
+    "error_message": null,
+    "metadata": {
+      "github_username": "octocat",
+      "style": "professional",
+      "has_linkedin_data": false,
+      "has_github_data": false,
+      "template_preferences": null
+    }
+  },
+  "0d045faa-03b5-4989-a2ae-c1342741ce0f": {
+    "job_id": "0d045faa-03b5-4989-a2ae-c1342741ce0f",
+    "status": "completed",
+    "created_at": "2025-09-22T20:38:37.393919",
+    "started_at": "2025-09-22T20:38:37.409302",
+    "completed_at": "2025-09-22T20:39:12.961196",
+    "progress": {
+      "current_step": "Finalizing portfolio",
+      "total_steps": 4,
+      "completed_steps": 4,
+      "estimated_time_remaining": null,
+      "details": null
+    },
+    "result_data": {
+      "generated_code": "import React from 'react';\n\nconst Portfolio = () => {\n    return (\n        <div className=\"min-h-screen bg-gray-50\">\n            <header className=\"py-16 text-center\">\n                <h1 className=\"text-4xl font-bold text-gray-900\">Developer Portfolio</h1>\n                <p className=\"text-gray-600 mt-4\">Software Engineer & Developer</p>\n            </header>\n            <main className=\"max-w-4xl mx-auto px-4 py-8\">\n                <section className=\"bg-white rounded-lg shadow p-6\">\n                    <h2 className=\"text-2xl font-bold mb-4\">About</h2>\n                    <p className=\"text-gray-700\">Passionate software developer with experience in modern web technologies.</p>\n                </section>\n            </main>\n        </div>\n    );\n};\n\nexport default Portfolio;",
+      "structured_data": {
+        "personal_info": {
+          "name": "Developer",
+          "title": "Software Engineer"
+        },
+        "skills": {
+          "primary": [
+            "JavaScript",
+            "React"
+          ]
+        },
+        "projects": []
+      },
+      "style": "professional",
+      "metadata": {
+        "github_username": "torvalds",
+        "has_github_data": true,
+        "has_linkedin_data": false,
+        "generation_method": "multi_provider_chunked",
+        "validation_passed": true,
+        "template_preferences": null
+      }
+    },
+    "error_message": null,
+    "metadata": {
+      "github_username": "torvalds",
+      "style": "professional",
+      "has_linkedin_data": false,
+      "has_github_data": false,
+      "template_preferences": null
+    }
+  },
+  "6890900b-2c7a-4513-8430-5e4c8efb472c": {
+    "job_id": "6890900b-2c7a-4513-8430-5e4c8efb472c",
+    "status": "completed",
+    "created_at": "2025-09-22T20:39:21.101919",
+    "started_at": "2025-09-22T20:39:21.102751",
+    "completed_at": "2025-09-22T20:39:57.449663",
+    "progress": {
+      "current_step": "Finalizing portfolio",
+      "total_steps": 4,
+      "completed_steps": 4,
+      "estimated_time_remaining": null,
+      "details": null
+    },
+    "result_data": {
+      "generated_code": "import React from 'react';\n\nconst Portfolio = () => {\n    return (\n        <div className=\"min-h-screen bg-gray-50\">\n            <header className=\"py-16 text-center\">\n                <h1 className=\"text-4xl font-bold text-gray-900\">Developer Portfolio</h1>\n                <p className=\"text-gray-600 mt-4\">Software Engineer & Developer</p>\n            </header>\n            <main className=\"max-w-4xl mx-auto px-4 py-8\">\n                <section className=\"bg-white rounded-lg shadow p-6\">\n                    <h2 className=\"text-2xl font-bold mb-4\">About</h2>\n                    <p className=\"text-gray-700\">Passionate software developer with experience in modern web technologies.</p>\n                </section>\n            </main>\n        </div>\n    );\n};\n\nexport default Portfolio;",
+      "structured_data": {
+        "personal_info": {
+          "name": "Developer",
+          "title": "Software Engineer"
+        },
+        "skills": {
+          "primary": [
+            "JavaScript",
+            "React"
+          ]
+        },
+        "projects": []
+      },
+      "style": "professional",
+      "metadata": {
+        "github_username": "torvalds",
+        "has_github_data": true,
+        "has_linkedin_data": false,
+        "generation_method": "multi_provider_chunked",
+        "validation_passed": true,
+        "template_preferences": null
+      }
+    },
+    "error_message": null,
+    "metadata": {
+      "github_username": "torvalds",
+      "style": "professional",
+      "has_linkedin_data": false,
+      "has_github_data": false,
+      "template_preferences": null
+    }
+  }
+}
