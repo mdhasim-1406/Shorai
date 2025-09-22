@@ -1,4 +1,4 @@
-"""
+fix/full-stack-synchronization fix/full-stack-synchronization"""
 Job Manager for asynchronous portfolio generation.
 Implements background processing to solve browser timeout issues.
 """
